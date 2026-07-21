@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Kyle's Week">
+<title>Kyle's Week</title>
+<style>
+  :root {
+    --bg: #f4f5f7;
+    --card: #ffffff;
+    --ink: #1c2733;
+    --ink-soft: #5b6b7b;
+    --line: #e3e7ec;
+    --accent: #2563eb;
+    --accent-soft: #eff4ff;
+    --danger: #dc2626;
+    --warn: #b45309;
+    --warn-bg: #fef3c7;
+    --danger-bg: #fee2e2;
+    --ok-bg: #e7f0ff;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(16,24,40,.08), 0 1px 2px rgba(16,24,40,.04);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    min-height: 100vh;
+    padding: 24px 20px 60px;
+  }
+  header {
+    max-width: 1180px; margin: 0 auto 22px;
+    display: flex; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; gap: 12px;
+  }
+  h1 { font-size: 1.45rem; letter-spacing: -.02em; }
+  .sub { color: var(--ink-soft); font-size: .85rem; margin-top: 3px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  .sync-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-size: .72rem; font-weight: 700; padding: 3px 10px; border-radius: 99px;
+    background: #e8ecf1; color: var(--ink-soft);
+  }
+  .sync-pill .dot { width: 7px; height: 7px; border-radius: 50%; background: #98a6b5; }
+  .sync-pill.ok .dot { background: #16a34a; }
+  .sync-pill.saving .dot { background: #f59e0b; animation: pulse 1s infinite; }
+  .sync-pill.err { background: var(--danger-bg); color: var(--danger); }
+  .sync-pill.err .dot { background: var(--danger); }
+  @keyframes pulse { 50% { opacity: .35; } }
+  .toolbar { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-size: .8rem; font-weight: 600;
+    padding: 7px 13px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    box-shadow: var(--shadow); transition: background .15s;
+  }
+  .btn:hover { background: #f8fafc; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn.primary:hover { background: #1d4fd8; }
+
+  .board {
+    max-width: 1180px; margin: 0 auto;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+  }
+  @media (max-width: 900px) { .board { grid-template-columns: 1fr; } }
+
+  .col {
+    background: #eceef2; border-radius: 14px; padding: 14px;
+    display: flex; flex-direction: column; min-height: 260px;
+    border-top: 4px solid var(--col-accent, var(--accent));
+  }
+  .col[data-list="today"]    { --col-accent: #2563eb; }
+  .col[data-list="week"]     { --col-accent: #7c3aed; }
+  .col[data-list="remember"] { --col-accent: #0d9488; }
+
+  .col-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+  .col-title { font-size: .95rem; font-weight: 700; letter-spacing: -.01em; display: flex; align-items: center; gap: 8px; }
+  .count {
+    background: var(--card); color: var(--ink-soft); font-size: .72rem; font-weight: 700;
+    padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line);
+  }
+  .cards { display: flex; flex-direction: column; gap: 8px; flex: 1; min-height: 40px; padding-bottom: 6px; }
+
+  .task {
+    background: var(--card); border-radius: var(--radius); box-shadow: var(--shadow);
+    padding: 10px 12px; cursor: grab; border: 1px solid transparent;
+    display: flex; gap: 10px; align-items: flex-start;
+    transition: box-shadow .15s, opacity .15s;
+  }
+  .task:active { cursor: grabbing; }
+  .task.dragging { opacity: .45; }
+  .task.drop-above { border-top: 2px solid var(--accent); }
+  .task.drop-below { border-bottom: 2px solid var(--accent); }
+  .task.done .task-text { text-decoration: line-through; color: var(--ink-soft); }
+  .task.done { opacity: .62; }
+
+  .chk {
+    appearance: none; width: 19px; height: 19px; margin-top: 1px; flex: none;
+    border: 1.6px solid #b6c0cc; border-radius: 5px; cursor: pointer; position: relative;
+  }
+  .chk:checked { background: var(--accent); border-color: var(--accent); }
+  .chk:checked::after {
+    content: ""; position: absolute; left: 5.5px; top: 2px; width: 4px; height: 9px;
+    border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+  }
+  .task-body { flex: 1; min-width: 0; }
+  .task-text { font-size: .87rem; line-height: 1.35; word-wrap: break-word; }
+  .task-text[contenteditable="true"] { outline: 2px solid var(--accent-soft); border-radius: 4px; padding: 1px 3px; }
+  .task-meta { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; align-items: center; }
+  .due {
+    font-size: .68rem; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+    background: var(--ok-bg); color: var(--accent); cursor: pointer; border: none; font-family: inherit;
+  }
+  .due.today   { background: var(--warn-bg); color: var(--warn); }
+  .due.overdue { background: var(--danger-bg); color: var(--danger); }
+  .due.none    { background: #f1f3f6; color: #90a0b0; font-weight: 600; }
+  .task-actions { display: flex; gap: 2px; flex: none; }
+  @media (hover: hover) {
+    .task-actions { opacity: 0; transition: opacity .15s; }
+    .task:hover .task-actions { opacity: 1; }
+  }
+  .icon-btn {
+    background: none; border: none; cursor: pointer; color: #9aa8b6;
+    font-size: .9rem; padding: 4px 6px; border-radius: 5px; line-height: 1;
+  }
+  .icon-btn:hover { background: #f1f4f8; color: var(--ink); }
+
+  .move-menu { position: relative; }
+  .move-pop {
+    position: absolute; right: 0; top: 24px; z-index: 30;
+    background: var(--card); border: 1px solid var(--line); border-radius: 8px;
+    box-shadow: 0 6px 20px rgba(16,24,40,.14); overflow: hidden; min-width: 170px;
+  }
+  .move-pop button {
+    display: block; width: 100%; text-align: left; background: none; border: none;
+    font: inherit; font-size: .8rem; padding: 10px 12px; cursor: pointer;
+  }
+  .move-pop button:hover { background: var(--accent-soft); }
+
+  .adder { margin-top: 10px; }
+  .add-toggle {
+    width: 100%; background: none; border: 1.5px dashed #c3ccd6; color: var(--ink-soft);
+    font: inherit; font-size: .8rem; font-weight: 600; padding: 9px; border-radius: var(--radius);
+    cursor: pointer; transition: all .15s;
+  }
+  .add-toggle:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .add-form { display: none; background: var(--card); border-radius: var(--radius); padding: 10px; box-shadow: var(--shadow); }
+  .add-form.open { display: block; }
+  .add-form input[type="text"] {
+    width: 100%; font: inherit; font-size: .9rem; padding: 8px 10px;
+    border: 1px solid var(--line); border-radius: 7px; margin-bottom: 8px;
+  }
+  .add-form input[type="date"] {
+    font: inherit; font-size: .8rem; padding: 6px 8px;
+    border: 1px solid var(--line); border-radius: 7px; color: var(--ink-soft);
+  }
+  .add-row { display: flex; gap: 8px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  .add-row .btn { box-shadow: none; padding: 7px 12px; }
+
+  dialog {
+    border: none; border-radius: 14px; padding: 22px; max-width: 500px; width: 92%;
+    box-shadow: 0 20px 50px rgba(16,24,40,.25);
+  }
+  dialog::backdrop { background: rgba(15,23,42,.4); }
+  dialog h2 { font-size: 1rem; margin-bottom: 8px; }
+  dialog p { font-size: .8rem; color: var(--ink-soft); margin-bottom: 12px; line-height: 1.5; }
+  dialog textarea {
+    width: 100%; height: 150px; font-family: ui-monospace, Menlo, monospace; font-size: .72rem;
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical;
+  }
+  .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  .toast {
+    position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
+    background: #1c2733; color: #fff; font-size: .8rem; font-weight: 600;
+    padding: 10px 18px; border-radius: 99px; transition: transform .25s; z-index: 99;
+    max-width: 90%; text-align: center;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+  .datepick { position: absolute; opacity: 0; pointer-events: none; width: 0; height: 0; }
+
+  /* ---- Setup overlay ---- */
+  .setup {
+    position: fixed; inset: 0; background: var(--bg); z-index: 50;
+    display: none; align-items: flex-start; justify-content: center; padding: 40px 20px; overflow-y: auto;
+  }
+  .setup.open { display: flex; }
+  .setup-card {
+    background: var(--card); border-radius: 16px; box-shadow: 0 10px 40px rgba(16,24,40,.12);
+    max-width: 520px; width: 100%; padding: 28px;
+  }
+  .setup-card h2 { font-size: 1.2rem; margin-bottom: 6px; }
+  .setup-card > p { font-size: .84rem; color: var(--ink-soft); line-height: 1.5; margin-bottom: 18px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: .76rem; font-weight: 700; margin-bottom: 5px; }
+  .field input {
+    width: 100%; font: inherit; font-size: .9rem; padding: 9px 11px;
+    border: 1px solid var(--line); border-radius: 8px;
+  }
+  .field .hint { font-size: .72rem; color: var(--ink-soft); margin-top: 4px; line-height: 1.4; }
+  .setup-err { color: var(--danger); font-size: .78rem; margin-bottom: 10px; display: none; line-height: 1.4; }
+  .setup-err.show { display: block; }
+  .setup-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<div class="setup" id="setup">
+  <div class="setup-card">
+    <h2>Connect your board</h2>
+    <p>One-time setup on this device. Your tasks are stored in your own private GitHub repository — enter your details below and the board takes care of the rest.</p>
+    <div class="field">
+      <label for="su-user">GitHub username</label>
+      <input id="su-user" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. kylekoupal">
+    </div>
+    <div class="field">
+      <label for="su-repo">Data repository name</label>
+      <input id="su-repo" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" value="kylesweek-data">
+      <div class="hint">The private repository that holds your task file.</div>
+    </div>
+    <div class="field">
+      <label for="su-token">Access token</label>
+      <input id="su-token" type="password" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="github_pat_…">
+      <div class="hint">The fine-grained personal access token you created (Contents: read &amp; write on the data repository only). Stored only on this device.</div>
+    </div>
+    <div class="setup-err" id="setup-err"></div>
+    <div class="setup-actions">
+      <button class="btn primary" id="setup-go">Connect</button>
+    </div>
+  </div>
+</div>
+
+<header>
+  <div>
+    <h1>Kyle's Week</h1>
+    <div class="sub">
+      <span id="dateline"></span>
+      <span class="sync-pill" id="sync-pill"><span class="dot"></span><span id="sync-label">Connecting…</span></span>
+    </div>
+  </div>
+  <div class="toolbar">
+    <button class="btn" id="btn-clear-done">Clear completed</button>
+    <button class="btn" id="btn-backup">Copy backup</button>
+    <button class="btn" id="btn-settings" title="Connection settings">⚙︎</button>
+  </div>
+</header>
+
+<div class="board" id="board">
+  <section class="col" data-list="today">
+    <div class="col-head"><span class="col-title">☀️ Today</span><span class="count"></span></div>
+    <div class="cards"></div>
+    <div class="adder">
+      <button class="add-toggle">+ Add a task</button>
+      <div class="add-form">
+        <input type="text" placeholder="What needs doing?" maxlength="200">
+        <div class="add-row">
+          <input type="date" title="Deadline (optional)">
+          <div><button class="btn" data-cancel>Cancel</button> <button class="btn primary" data-save>Add</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="col" data-list="week">
+    <div class="col-head"><span class="col-title">📅 This Week</span><span class="count"></span></div>
+    <div class="cards"></div>
+    <div class="adder">
+      <button class="add-toggle">+ Add a task</button>
+      <div class="add-form">
+        <input type="text" placeholder="What needs doing?" maxlength="200">
+        <div class="add-row">
+          <input type="date" title="Deadline (optional)">
+          <div><button class="btn" data-cancel>Cancel</button> <button class="btn primary" data-save>Add</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="col" data-list="remember">
+    <div class="col-head"><span class="col-title">📌 Need to Remember</span><span class="count"></span></div>
+    <div class="cards"></div>
+    <div class="adder">
+      <button class="add-toggle">+ Add a task</button>
+      <div class="add-form">
+        <input type="text" placeholder="What needs doing?" maxlength="200">
+        <div class="add-row">
+          <input type="date" title="Deadline (optional)">
+          <div><button class="btn" data-cancel>Cancel</button> <button class="btn primary" data-save>Add</button></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<dialog id="restore-dialog">
+  <h2 id="rd-title">Backup</h2>
+  <p id="rd-text"></p>
+  <textarea id="restore-text"></textarea>
+  <div class="dialog-actions">
+    <button class="btn" id="restore-cancel">Close</button>
+    <button class="btn primary" id="restore-go">Restore</button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<input type="date" class="datepick" id="datepick">
+
+<script>
+(function () {
+  "use strict";
+  const LISTS = { today: "Today", week: "This Week", remember: "Need to Remember" };
+  const FILE_PATH = "tasks.json";
+  const CFG_KEY = "kylesweek.config.v1";
+  const POLL_MS = 15000;
+  let uid = 1000;
+
+  const SEED_TASKS = [
+    { id: 103, list: "today", text: "Brick Church signature", due: "2026-07-20", done: false },
+    { id: 104, list: "today", text: "Call Copy Products — memo review", due: "2026-07-20", done: false },
+    { id: 105, list: "today", text: "Banyan LPA comments to TC", due: "2026-07-20", done: false },
+    { id: 106, list: "today", text: "RJ57 sig pages", due: "2026-07-20", done: false },
+    { id: 111, list: "today", text: "St. Benedicts Insurance f/u", due: "2026-07-20", done: false },
+    { id: 113, list: "today", text: "Review Dwyer NDA", due: "2026-07-20", done: false },
+    { id: 114, list: "today", text: "ICARUS Fund NDA", due: "2026-07-20", done: false },
+    { id: 118, list: "today", text: "Pecan Delux Disb. Agreement Comments", due: "2026-07-20", done: false },
+    { id: 119, list: "today", text: "Hendry Wire Form Approvals", due: "2026-07-20", done: false },
+    { id: 107, list: "week", text: "Brick Church model review", due: "2026-07-24", done: false },
+    { id: 108, list: "week", text: "Brick Church OA comments", due: "2026-07-24", done: false },
+    { id: 110, list: "week", text: "Delhi Disbursement F/U", due: "2026-07-24", done: false },
+    { id: 112, list: "week", text: "Aurora LIHTC F/U", due: "2026-07-24", done: false },
+    { id: 115, list: "week", text: "DVCI - For Sale Housing Review", due: "2026-07-24", done: false },
+    { id: 116, list: "week", text: "Review XOCOM Insurance", due: "2026-07-24", done: false },
+    { id: 117, list: "week", text: "Review Banyan Insurance", due: "2026-07-24", done: false },
+    { id: 120, list: "week", text: "Dustin Lewis F/U", due: "2026-07-24", done: false },
+    { id: 109, list: "remember", text: "Credo Fresh to Stinson", due: "", done: false },
+    { id: 121, list: "remember", text: "Update DVCI Workbook w/ D'Anna Comments", due: "", done: false }
+  ];
+
+  let tasks = [];
+  let config = null;       // {user, repo, token}
+  let fileSha = null;      // sha of tasks.json at last sync
+  let dirty = false;       // local changes not yet saved
+  let saveTimer = null;
+  let saving = false;
+  let pollTimer = null;
+
+  // ---------- helpers ----------
+  const $ = (sel, el) => (el || document).querySelector(sel);
+  const $$ = (sel, el) => Array.from((el || document).querySelectorAll(sel));
+  const todayStr = () => {
+    const d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  };
+  function fmtDue(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  }
+  function toast(msg) {
+    const t = $("#toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(t._h);
+    t._h = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+  function b64encode(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    bytes.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin);
+  }
+  function b64decode(b64) {
+    const bin = atob(b64.replace(/\s/g, ""));
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder().decode(bytes);
+  }
+  function normalizeTasks(arr) {
+    if (!Array.isArray(arr)) return null;
+    const out = arr
+      .filter(t => t && typeof t.text === "string" && LISTS[t.list])
+      .map(t => ({
+        id: typeof t.id === "number" ? t.id : ++uid,
+        list: t.list,
+        text: t.text,
+        due: typeof t.due === "string" ? t.due : "",
+        done: !!t.done
+      }));
+    out.forEach(t => { if (t.id >= uid) uid = t.id + 1; });
+    return out;
+  }
+  function setPill(state, label) {
+    const pill = $("#sync-pill");
+    pill.className = "sync-pill " + state;
+    $("#sync-label").textContent = label;
+  }
+
+  $("#dateline").textContent = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+
+  // ---------- GitHub sync ----------
+  function api(path, opts) {
+    opts = opts || {};
+    opts.headers = Object.assign({
+      "Authorization": "Bearer " + config.token,
+      "Accept": "application/vnd.github+json",
+      "X-GitHub-Api-Version": "2022-11-28"
+    }, opts.headers || {});
+    return fetch("https://api.github.com" + path, opts);
+  }
+  const filePath = () => "/repos/" + config.user + "/" + config.repo + "/contents/" + FILE_PATH;
+
+  async function fetchRemote() {
+    const res = await api(filePath() + "?t=" + Date.now(), { cache: "no-store" });
+    if (res.status === 404) return { missing: true };
+    if (!res.ok) throw new Error("GitHub returned " + res.status);
+    const data = await res.json();
+    let parsed;
+    try { parsed = JSON.parse(b64decode(data.content)); } catch (e) { throw new Error("Task file is unreadable"); }
+    const arr = normalizeTasks(Array.isArray(parsed) ? parsed : parsed.tasks);
+    if (!arr) throw new Error("Task file has an unexpected format");
+    return { missing: false, tasks: arr, sha: data.sha };
+  }
+
+  async function pushRemote() {
+    const body = {
+      message: "Update tasks (" + new Date().toISOString() + ")",
+      content: b64encode(JSON.stringify({ v: 1, saved: new Date().toISOString(), tasks: tasks }, null, 2))
+    };
+    if (fileSha) body.sha = fileSha;
+    const res = await api(filePath(), { method: "PUT", body: JSON.stringify(body) });
+    if (res.status === 409 || res.status === 422) {
+      // sha out of date — refetch sha and retry once (last write wins)
+      const remote = await fetchRemote();
+      fileSha = remote.missing ? null : remote.sha;
+      const retryBody = Object.assign({}, body);
+      if (fileSha) retryBody.sha = fileSha; else delete retryBody.sha;
+      const retry = await api(filePath(), { method: "PUT", body: JSON.stringify(retryBody) });
+      if (!retry.ok) throw new Error("GitHub returned " + retry.status);
+      const rd = await retry.json();
+      fileSha = rd.content.sha;
+      return;
+    }
+    if (!res.ok) throw new Error("GitHub returned " + res.status);
+    const data = await res.json();
+    fileSha = data.content.sha;
+  }
+
+  function scheduleSave() {
+    dirty = true;
+    setPill("saving", "Saving…");
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(doSave, 900);
+  }
+
+  async function doSave() {
+    if (saving) { scheduleSave(); return; }
+    saving = true;
+    try {
+      dirty = false;
+      await pushRemote();
+      if (!dirty) setPill("ok", "Synced");
+    } catch (e) {
+      dirty = true;
+      setPill("err", "Not saved — retrying");
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(doSave, 5000);
+    } finally {
+      saving = false;
+    }
+  }
+
+  async function poll() {
+    if (!config || dirty || saving || document.hidden) return;
+    try {
+      const remote = await fetchRemote();
+      if (!remote.missing && remote.sha !== fileSha) {
+        fileSha = remote.sha;
+        tasks = remote.tasks;
+        render();
+      }
+      setPill("ok", "Synced");
+    } catch (e) {
+      setPill("err", "Offline");
+    }
+  }
+
+  async function connect(showErrors) {
+    setPill("saving", "Connecting…");
+    try {
+      const remote = await fetchRemote();
+      if (remote.missing) {
+        tasks = normalizeTasks(SEED_TASKS);
+        fileSha = null;
+        await pushRemote();
+      } else {
+        tasks = remote.tasks;
+        fileSha = remote.sha;
+      }
+      render();
+      setPill("ok", "Synced");
+      $("#setup").classList.remove("open");
+      clearInterval(pollTimer);
+      pollTimer = setInterval(poll, POLL_MS);
+      return true;
+    } catch (e) {
+      if (showErrors) {
+        const el = $("#setup-err");
+        el.textContent = "Couldn't connect: " + e.message + ". Double-check the username, repository name, and token (it needs Contents read & write on that repository).";
+        el.classList.add("show");
+      }
+      setPill("err", "Not connected");
+      return false;
+    }
+  }
+
+  // ---------- Setup screen ----------
+  function loadConfig() {
+    try {
+      const raw = localStorage.getItem(CFG_KEY);
+      if (raw) config = JSON.parse(raw);
+    } catch (e) { config = null; }
+  }
+  function openSetup() {
+    if (config) {
+      $("#su-user").value = config.user || "";
+      $("#su-repo").value = config.repo || "kylesweek-data";
+      $("#su-token").value = config.token || "";
+    }
+    $("#setup-err").classList.remove("show");
+    $("#setup").classList.add("open");
+  }
+  $("#setup-go").addEventListener("click", async () => {
+    const user = $("#su-user").value.trim();
+    const repo = $("#su-repo").value.trim();
+    const token = $("#su-token").value.trim();
+    const el = $("#setup-err");
+    if (!user || !repo || !token) {
+      el.textContent = "All three fields are needed.";
+      el.classList.add("show");
+      return;
+    }
+    config = { user: user, repo: repo, token: token };
+    const ok = await connect(true);
+    if (ok) {
+      try { localStorage.setItem(CFG_KEY, JSON.stringify(config)); } catch (e) {}
+      toast("Connected — your board now saves automatically");
+    }
+  });
+  $("#btn-settings").addEventListener("click", openSetup);
+
+  // ---------- Render ----------
+  function render() {
+    $$(".col").forEach(col => {
+      const list = col.dataset.list;
+      const wrap = $(".cards", col);
+      wrap.innerHTML = "";
+      const items = tasks.filter(t => t.list === list);
+      const active = items.filter(t => !t.done);
+      const doneItems = items.filter(t => t.done);
+      $(".count", col).textContent = active.length;
+      active.concat(doneItems).forEach(t => wrap.appendChild(card(t)));
+    });
+  }
+
+  function card(t) {
+    const el = document.createElement("div");
+    el.className = "task" + (t.done ? " done" : "");
+    el.draggable = true;
+    el.dataset.id = t.id;
+
+    const chk = document.createElement("input");
+    chk.type = "checkbox"; chk.className = "chk"; chk.checked = t.done;
+    chk.addEventListener("change", () => { t.done = chk.checked; render(); scheduleSave(); });
+
+    const body = document.createElement("div");
+    body.className = "task-body";
+    const txt = document.createElement("div");
+    txt.className = "task-text";
+    txt.textContent = t.text;
+    txt.title = "Double-tap to edit";
+    txt.addEventListener("dblclick", () => startEdit(txt, t));
+
+    const meta = document.createElement("div");
+    meta.className = "task-meta";
+    const due = document.createElement("button");
+    due.className = "due";
+    if (t.due) {
+      const td = todayStr();
+      if (t.due < td) { due.classList.add("overdue"); due.textContent = "⚠ " + fmtDue(t.due); }
+      else if (t.due === td) { due.classList.add("today"); due.textContent = "Due today"; }
+      else { due.textContent = fmtDue(t.due); }
+    } else {
+      due.classList.add("none");
+      due.textContent = "+ deadline";
+    }
+    due.title = "Change deadline";
+    due.addEventListener("click", e => { e.stopPropagation(); pickDate(t, due); });
+    meta.appendChild(due);
+    body.appendChild(txt); body.appendChild(meta);
+
+    const actions = document.createElement("div");
+    actions.className = "task-actions";
+    const moveWrap = document.createElement("div");
+    moveWrap.className = "move-menu";
+    const moveBtn = document.createElement("button");
+    moveBtn.className = "icon-btn"; moveBtn.textContent = "⇄"; moveBtn.title = "Move to another list";
+    moveBtn.addEventListener("click", e => { e.stopPropagation(); toggleMove(moveWrap, t); });
+    moveWrap.appendChild(moveBtn);
+    const del = document.createElement("button");
+    del.className = "icon-btn"; del.textContent = "✕"; del.title = "Delete";
+    del.addEventListener("click", () => { tasks = tasks.filter(x => x.id !== t.id); render(); scheduleSave(); });
+    actions.appendChild(moveWrap); actions.appendChild(del);
+
+    el.appendChild(chk); el.appendChild(body); el.appendChild(actions);
+
+    el.addEventListener("dragstart", e => {
+      e.dataTransfer.setData("text/plain", String(t.id));
+      e.dataTransfer.effectAllowed = "move";
+      requestAnimationFrame(() => el.classList.add("dragging"));
+    });
+    el.addEventListener("dragend", () => { el.classList.remove("dragging"); clearDropMarks(); });
+    el.addEventListener("dragover", e => {
+      e.preventDefault();
+      clearDropMarks();
+      const rect = el.getBoundingClientRect();
+      el.classList.add(e.clientY < rect.top + rect.height / 2 ? "drop-above" : "drop-below");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop-above", "drop-below"));
+    el.addEventListener("drop", e => {
+      e.preventDefault(); e.stopPropagation();
+      const draggedId = Number(e.dataTransfer.getData("text/plain"));
+      if (!draggedId || draggedId === t.id) { clearDropMarks(); return; }
+      const before = el.classList.contains("drop-above");
+      moveTask(draggedId, t.list, t.id, before);
+      clearDropMarks();
+    });
+    return el;
+  }
+
+  function clearDropMarks() { $$(".task").forEach(x => x.classList.remove("drop-above", "drop-below")); }
+
+  function moveTask(id, destList, anchorId, before) {
+    const t = tasks.find(x => x.id === id);
+    if (!t) return;
+    tasks = tasks.filter(x => x.id !== id);
+    t.list = destList;
+    if (anchorId == null) {
+      tasks.push(t);
+    } else {
+      let idx = tasks.findIndex(x => x.id === anchorId);
+      if (idx === -1) tasks.push(t);
+      else tasks.splice(before ? idx : idx + 1, 0, t);
+    }
+    render();
+    scheduleSave();
+  }
+
+  $$(".col").forEach(col => {
+    const wrap = $(".cards", col);
+    wrap.addEventListener("dragover", e => e.preventDefault());
+    wrap.addEventListener("drop", e => {
+      e.preventDefault();
+      const id = Number(e.dataTransfer.getData("text/plain"));
+      if (id) moveTask(id, col.dataset.list, null);
+    });
+  });
+
+  // ---------- Inline edit ----------
+  function startEdit(txt, t) {
+    txt.contentEditable = "true";
+    txt.focus();
+    const range = document.createRange();
+    range.selectNodeContents(txt);
+    const sel = window.getSelection();
+    sel.removeAllRanges(); sel.addRange(range);
+    const finish = () => {
+      txt.contentEditable = "false";
+      const v = txt.textContent.trim();
+      if (v && v !== t.text) { t.text = v; scheduleSave(); }
+      render();
+    };
+    txt.addEventListener("blur", finish, { once: true });
+    txt.addEventListener("keydown", e => {
+      if (e.key === "Enter") { e.preventDefault(); txt.blur(); }
+      if (e.key === "Escape") { txt.textContent = t.text; txt.blur(); }
+    });
+  }
+
+  // ---------- Deadline picker ----------
+  const dp = $("#datepick");
+  function pickDate(t, anchor) {
+    const r = anchor.getBoundingClientRect();
+    dp.style.position = "fixed";
+    dp.style.left = r.left + "px";
+    dp.style.top = r.bottom + "px";
+    dp.value = t.due || todayStr();
+    dp.onchange = () => { t.due = dp.value; render(); scheduleSave(); };
+    if (dp.showPicker) { try { dp.showPicker(); } catch (e) { fallbackDate(); } }
+    else fallbackDate();
+  }
+  function fallbackDate() {
+    dp.style.opacity = "1"; dp.style.pointerEvents = "auto"; dp.style.width = "auto"; dp.style.height = "auto";
+    dp.focus();
+    dp.addEventListener("blur", () => {
+      dp.style.opacity = "0"; dp.style.pointerEvents = "none"; dp.style.width = "0"; dp.style.height = "0";
+    }, { once: true });
+  }
+
+  // ---------- Move menu ----------
+  function toggleMove(wrap, t) {
+    const existing = $(".move-pop", wrap);
+    closeMovePops();
+    if (existing) return;
+    const pop = document.createElement("div");
+    pop.className = "move-pop";
+    Object.keys(LISTS).filter(k => k !== t.list).forEach(k => {
+      const b = document.createElement("button");
+      b.textContent = "→ " + LISTS[k];
+      b.addEventListener("click", () => { moveTask(t.id, k, null); });
+      pop.appendChild(b);
+    });
+    wrap.appendChild(pop);
+  }
+  function closeMovePops() { $$(".move-pop").forEach(p => p.remove()); }
+  document.addEventListener("click", e => { if (!e.target.closest(".move-menu")) closeMovePops(); });
+
+  // ---------- Add forms ----------
+  $$(".col").forEach(col => {
+    const toggle = $(".add-toggle", col);
+    const form = $(".add-form", col);
+    const textIn = $('input[type="text"]', form);
+    const dateIn = $('input[type="date"]', form);
+    toggle.addEventListener("click", () => {
+      form.classList.add("open"); toggle.style.display = "none"; textIn.focus();
+      if (col.dataset.list === "today" && !dateIn.value) dateIn.value = todayStr();
+    });
+    const close = () => { form.classList.remove("open"); toggle.style.display = ""; textIn.value = ""; dateIn.value = ""; };
+    $("[data-cancel]", form).addEventListener("click", close);
+    const save = () => {
+      const v = textIn.value.trim();
+      if (!v) { textIn.focus(); return; }
+      tasks.push({ id: ++uid, list: col.dataset.list, text: v, due: dateIn.value || "", done: false });
+      render();
+      scheduleSave();
+      textIn.value = ""; textIn.focus();
+    };
+    $("[data-save]", form).addEventListener("click", save);
+    textIn.addEventListener("keydown", e => {
+      if (e.key === "Enter") save();
+      if (e.key === "Escape") close();
+    });
+  });
+
+  // ---------- Clear completed ----------
+  $("#btn-clear-done").addEventListener("click", () => {
+    const n = tasks.filter(t => t.done).length;
+    if (!n) { toast("Nothing completed yet"); return; }
+    tasks = tasks.filter(t => !t.done);
+    render();
+    scheduleSave();
+    toast("Cleared " + n + " completed task" + (n > 1 ? "s" : ""));
+  });
+
+  // ---------- Backup / restore (still available as a safety net) ----------
+  $("#btn-backup").addEventListener("click", async () => {
+    const payload = JSON.stringify({ v: 1, saved: new Date().toISOString(), tasks: tasks }, null, 2);
+    try {
+      await navigator.clipboard.writeText(payload);
+      toast("Backup copied to clipboard");
+    } catch (e) {
+      $("#rd-title").textContent = "Copy this backup";
+      $("#rd-text").textContent = "Clipboard access was blocked — select the text below and copy it manually.";
+      $("#restore-text").value = payload;
+      $("#restore-dialog").showModal();
+    }
+  });
+  $("#restore-cancel").addEventListener("click", () => $("#restore-dialog").close());
+  $("#restore-go").addEventListener("click", () => {
+    const raw = $("#restore-text").value.trim();
+    if (!raw) { $("#restore-dialog").close(); return; }
+    try {
+      const data = JSON.parse(raw);
+      const arr = normalizeTasks(Array.isArray(data) ? data : data.tasks);
+      if (!arr) throw new Error("bad format");
+      tasks = arr;
+      render();
+      scheduleSave();
+      $("#restore-dialog").close();
+      toast("Board restored — " + tasks.length + " tasks loaded");
+    } catch (e) {
+      toast("Couldn't read that backup — check the pasted text");
+    }
+  });
+
+  // ---------- Refresh on focus ----------
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+  window.addEventListener("focus", poll);
+  window.addEventListener("beforeunload", () => {
+    if (dirty) { clearTimeout(saveTimer); doSave(); }
+  });
+
+  // ---------- Boot ----------
+  loadConfig();
+  render();
+  if (config) {
+    connect(false).then(ok => { if (!ok) openSetup(); });
+  } else {
+    setPill("err", "Not connected");
+    openSetup();
+  }
+})();
+</script>
+</body>
+</html>
