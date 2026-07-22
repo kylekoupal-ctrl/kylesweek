@@ -381,6 +381,42 @@
     const [y, m, d] = iso.split("-").map(Number);
     return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   }
+  function daysUntil(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    const [ty, tm, td] = todayStr().split("-").map(Number);
+    return Math.round((new Date(y, m - 1, d) - new Date(ty, tm - 1, td)) / 86400000);
+  }
+
+  // ---- Auto-placement by deadline ----
+  // Rules: due today/overdue -> Today. Remember tasks due within 7 days -> This Week.
+  // Manual drags win until the deadline is next changed. Auto-moved tasks slide back
+  // to their original list if the deadline moves out again.
+  function autoPlace(announce) {
+    const moved = [];
+    tasks.forEach(t => {
+      if (t.done || !t.due || t.manual) return;
+      const days = daysUntil(t.due);
+      const origin = t.autoFrom || t.list;
+      let target = origin;
+      if (days <= 0) target = "today";
+      else if (days <= 7 && origin === "remember") target = "week";
+      if (target !== t.list) {
+        t.autoFrom = (target === origin) ? null : origin;
+        t.list = target;
+        moved.push({ text: t.text, to: target });
+      }
+    });
+    if (moved.length) {
+      render();
+      scheduleSave();
+      if (announce) {
+        toast(moved.length === 1
+          ? "“" + moved[0].text + "” moved to " + LISTS[moved[0].to]
+          : moved.length + " tasks re-sorted by deadline");
+      }
+    }
+    return moved.length;
+  }
   function toast(msg) {
     const t = $("#toast");
     t.textContent = msg;
@@ -410,7 +446,9 @@
         text: t.text,
         due: typeof t.due === "string" ? t.due : "",
         done: !!t.done,
-        notes: typeof t.notes === "string" ? t.notes : ""
+        notes: typeof t.notes === "string" ? t.notes : "",
+        autoFrom: typeof t.autoFrom === "string" && LISTS[t.autoFrom] ? t.autoFrom : null,
+        manual: !!t.manual
       }));
     out.forEach(t => { if (t.id >= uid) uid = t.id + 1; });
     return out;
@@ -495,6 +533,7 @@
     }
   }
 
+  let currentDay = todayStr();
   async function poll() {
     if (!config || dirty || saving || document.hidden) return;
     try {
@@ -503,6 +542,13 @@
         fileSha = remote.sha;
         tasks = remote.tasks;
         render();
+        autoPlace(true);
+      }
+      if (todayStr() !== currentDay) {   // midnight rollover — re-sort and refresh the header
+        currentDay = todayStr();
+        $("#dateline").textContent = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+        render();
+        autoPlace(true);
       }
       setPill("ok", "Synced");
     } catch (e) {
@@ -523,6 +569,7 @@
         fileSha = remote.sha;
       }
       render();
+      autoPlace(true);
       setPill("ok", "Synced");
       $("#setup").classList.remove("open");
       clearInterval(pollTimer);
@@ -685,6 +732,7 @@
   function moveTask(id, destList, anchorId, before) {
     const t = tasks.find(x => x.id === id);
     if (!t) return;
+    if (destList !== t.list) { t.manual = true; t.autoFrom = null; }
     tasks = tasks.filter(x => x.id !== id);
     t.list = destList;
     if (anchorId == null) {
@@ -762,7 +810,7 @@
     dp.style.left = r.left + "px";
     dp.style.top = r.bottom + "px";
     dp.value = t.due || todayStr();
-    dp.onchange = () => { t.due = dp.value; render(); scheduleSave(); };
+    dp.onchange = () => { t.due = dp.value; t.manual = false; render(); scheduleSave(); autoPlace(true); };
     if (dp.showPicker) { try { dp.showPicker(); } catch (e) { fallbackDate(); } }
     else fallbackDate();
   }
@@ -807,9 +855,10 @@
     const save = () => {
       const v = textIn.value.trim();
       if (!v) { textIn.focus(); return; }
-      tasks.push({ id: ++uid, list: col.dataset.list, text: v, due: dateIn.value || "", done: false });
+      tasks.push({ id: ++uid, list: col.dataset.list, text: v, due: dateIn.value || "", done: false, notes: "", autoFrom: null, manual: false });
       render();
       scheduleSave();
+      autoPlace(true);
       textIn.value = ""; textIn.focus();
     };
     $("[data-save]", form).addEventListener("click", save);
@@ -853,6 +902,7 @@
       tasks = arr;
       render();
       scheduleSave();
+      autoPlace(true);
       $("#restore-dialog").close();
       toast("Board restored — " + tasks.length + " tasks loaded");
     } catch (e) {
