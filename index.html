@@ -116,6 +116,11 @@
   .due.today   { background: var(--warn-bg); color: var(--warn); }
   .due.overdue { background: var(--danger-bg); color: var(--danger); }
   .due.none    { background: #f1f3f6; color: #90a0b0; font-weight: 600; }
+  .note-flag {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: .68rem; font-weight: 700; padding: 3px 9px; border-radius: 99px;
+    background: #f3eefc; color: #7c3aed; border: none; font-family: inherit; cursor: pointer;
+  }
   .task-actions { display: flex; gap: 2px; flex: none; }
   @media (hover: hover) {
     .task-actions { opacity: 0; transition: opacity .15s; }
@@ -171,6 +176,15 @@
     border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical;
   }
   .dialog-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  #card-dialog { max-width: 460px; }
+  #card-title { font-size: 1.02rem; line-height: 1.35; margin-bottom: 2px; padding-right: 20px; }
+  #card-sub { font-size: .74rem; color: var(--ink-soft); margin-bottom: 12px; }
+  #card-notes {
+    width: 100%; height: 170px; font: inherit; font-size: .85rem; line-height: 1.5;
+    border: 1px solid var(--line); border-radius: 8px; padding: 10px; resize: vertical;
+  }
+  #card-notes:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .card-hint { font-size: .7rem; color: #98a6b5; margin-top: 8px; }
   .toast {
     position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%) translateY(80px);
     background: #1c2733; color: #fff; font-size: .8rem; font-weight: 600;
@@ -303,6 +317,16 @@
   </div>
 </dialog>
 
+<dialog id="card-dialog">
+  <h2 id="card-title"></h2>
+  <div id="card-sub"></div>
+  <textarea id="card-notes" placeholder="Notes — documents to chase, who has what, next steps…"></textarea>
+  <div class="card-hint">Saves automatically. Close with the button, Esc, or clicking outside.</div>
+  <div class="dialog-actions">
+    <button class="btn primary" id="card-close">Done</button>
+  </div>
+</dialog>
+
 <div class="toast" id="toast"></div>
 <input type="date" class="datepick" id="datepick">
 
@@ -384,7 +408,8 @@
         list: t.list,
         text: t.text,
         due: typeof t.due === "string" ? t.due : "",
-        done: !!t.done
+        done: !!t.done,
+        notes: typeof t.notes === "string" ? t.notes : ""
       }));
     out.forEach(t => { if (t.id >= uid) uid = t.id + 1; });
     return out;
@@ -577,8 +602,17 @@
     const txt = document.createElement("div");
     txt.className = "task-text";
     txt.textContent = t.text;
-    txt.title = "Double-tap to edit";
-    txt.addEventListener("dblclick", () => startEdit(txt, t));
+    txt.title = "Click for notes · double-click to edit";
+    let clickTimer = null;
+    txt.addEventListener("click", () => {
+      if (txt.isContentEditable) return;
+      clearTimeout(clickTimer);
+      clickTimer = setTimeout(() => openCard(t), 260);
+    });
+    txt.addEventListener("dblclick", () => {
+      clearTimeout(clickTimer);
+      startEdit(txt, t);
+    });
 
     const meta = document.createElement("div");
     meta.className = "task-meta";
@@ -596,6 +630,14 @@
     due.title = "Change deadline";
     due.addEventListener("click", e => { e.stopPropagation(); pickDate(t, due); });
     meta.appendChild(due);
+    if (t.notes && t.notes.trim()) {
+      const nf = document.createElement("button");
+      nf.className = "note-flag";
+      nf.textContent = "≡";
+      nf.title = "Has notes — click to view";
+      nf.addEventListener("click", e => { e.stopPropagation(); openCard(t); });
+      meta.appendChild(nf);
+    }
     body.appendChild(txt); body.appendChild(meta);
 
     const actions = document.createElement("div");
@@ -685,6 +727,31 @@
       if (e.key === "Escape") { txt.textContent = t.text; txt.blur(); }
     });
   }
+
+  // ---------- Task card (notes) ----------
+  const cardDialog = $("#card-dialog");
+  const cardNotes = $("#card-notes");
+  let cardTask = null;
+  function openCard(t) {
+    cardTask = t;
+    $("#card-title").textContent = t.text;
+    $("#card-sub").textContent = LISTS[t.list] + (t.due ? " · due " + fmtDue(t.due) : "");
+    cardNotes.value = t.notes || "";
+    cardDialog.showModal();
+  }
+  cardNotes.addEventListener("input", () => {
+    if (!cardTask) return;
+    cardTask.notes = cardNotes.value;
+    scheduleSave();
+  });
+  function closeCard() {
+    if (cardDialog.open) cardDialog.close();
+  }
+  $("#card-close").addEventListener("click", closeCard);
+  cardDialog.addEventListener("close", () => { cardTask = null; render(); });
+  cardDialog.addEventListener("click", e => {
+    if (e.target === cardDialog) closeCard();
+  });
 
   // ---------- Deadline picker ----------
   const dp = $("#datepick");
